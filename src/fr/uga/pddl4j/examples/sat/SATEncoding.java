@@ -76,7 +76,6 @@ public class SATEncoding {
     public int getNumberOfVariables(int sizePlan) {
         int nbFluents = problem.getFluents().size();
         int nbActions = problem.getActions().size();
-
         return (sizePlan + 1) * nbFluents + sizePlan * nbActions;
     }
 
@@ -91,20 +90,16 @@ public class SATEncoding {
      */
     private void encodeInitialState(Vec<IVecInt> clauses) {
         // Les fluents vrais dans l'état initial
-        for (int i : Helpers.getFluentIndices(
-                problem.getInitialState().getPositiveFluents())) {
-
+        for (int fluent : Helpers.getFluentIndices(problem.getInitialState().getPositiveFluents())) {
             clauses.push(new VecInt(new int[]{
-                fluentVariable(i, 0)
+                fluentVariable(fluent, 0)
             }));
         }
 
         // Les fluents faux dans l'état initial
-        for (int i : Helpers.getFluentIndices(
-                Helpers.getNegativeFluentsOfInitialState(problem))) {
-
+        for (int fluent : Helpers.getFluentIndices(Helpers.getNegativeFluentsOfInitialState(problem))) {
             clauses.push(new VecInt(new int[]{
-                -fluentVariable(i, 0)
+                -fluentVariable(fluent, 0)
             }));
         }
     }
@@ -117,20 +112,16 @@ public class SATEncoding {
      */
     private void encodeGoal(int sizePlan, Vec<IVecInt> clauses) {
           // Les fluents positifs du but doivent être vrais à la fin du plan
-        for (int i : Helpers.getFluentIndices(
-                problem.getGoal().getPositiveFluents())) {
-
+        for (int fluent : Helpers.getFluentIndices(problem.getGoal().getPositiveFluents())) {
             clauses.push(new VecInt(new int[]{
-                fluentVariable(i, sizePlan)
+                fluentVariable(fluent, sizePlan)
             }));
         }
 
         // Les fluents négatifs du but doivent être faux à la fin du plan
-        for (int i : Helpers.getFluentIndices(
-                problem.getGoal().getNegativeFluents())) {
-
+        for (int fluent : Helpers.getFluentIndices(problem.getGoal().getNegativeFluents())) {
             clauses.push(new VecInt(new int[]{
-                -fluentVariable(i, sizePlan)
+                -fluentVariable(fluent, sizePlan)
             }));
         }
     }
@@ -142,54 +133,44 @@ public class SATEncoding {
      * @param clauses  the formula to which the clauses are added.
      */
     private void encodeActions(int sizePlan, Vec<IVecInt> clauses) {
-        for (int t = 0; t < sizePlan; t++) {
+        for (int currentStep = 0; currentStep < sizePlan; currentStep++) {
+            for (int a = 0; a < problem.getActions().size(); a++) {
+                Action action = problem.getActions().get(a);
+                int actionVar = actionVariable(a, currentStep, sizePlan);
+                // Récupère les préconditions positives
+                for (int fluent : Helpers.getFluentIndices(action.getPrecondition().getPositiveFluents())) {
+                    clauses.push(new VecInt(new int[]{
+                        -actionVar,
+                        fluentVariable(fluent, currentStep)
+                    }));
+                }
 
-        for (int a = 0; a < problem.getActions().size(); a++) {
+                // Récupère les préconditions négatives
+                for (int fluent : Helpers.getFluentIndices(action.getPrecondition().getNegativeFluents())) {
+                    clauses.push(new VecInt(new int[]{
+                        -actionVar,
+                        -fluentVariable(fluent, currentStep)
+                    }));
+                }
 
-            Action action = problem.getActions().get(a);
+                // Applique effets positifs
+                for (int i : Helpers.getFluentIndices(action.getUnconditionalEffect().getPositiveFluents())) {
+                    clauses.push(new VecInt(new int[]{
+                        -actionVar,
+                        fluentVariable(i, currentStep + 1)
+                    }));
+                }
 
-            int actionVar = actionVariable(a, t, sizePlan);
-
-            // Préconditions positives
-            for (int i : Helpers.getFluentIndices(
-                    action.getPrecondition().getPositiveFluents())) {
-
-                clauses.push(new VecInt(new int[]{
-                    -actionVar,
-                    fluentVariable(i, t)
-                }));
+                // Applique effets négatifs
+                for (int i : Helpers.getFluentIndices(
+                        action.getUnconditionalEffect().getNegativeFluents())) {
+                    clauses.push(new VecInt(new int[]{
+                        -actionVar,
+                        -fluentVariable(i, currentStep + 1)
+                    }));
+                }
             }
-
-            // Préconditions négatives
-            for (int i : Helpers.getFluentIndices(
-                    action.getPrecondition().getNegativeFluents())) {
-
-                clauses.push(new VecInt(new int[]{
-                    -actionVar,
-                    -fluentVariable(i, t)
-                }));
-            }
-
-            // Effets positifs
-            for (int i : Helpers.getFluentIndices(
-                    action.getUnconditionalEffect().getPositiveFluents())) {
-
-                clauses.push(new VecInt(new int[]{
-                    -actionVar,
-                    fluentVariable(i, t + 1)
-                }));
-            }
-
-            // Effets négatifs
-            for (int i : Helpers.getFluentIndices(
-                    action.getUnconditionalEffect().getNegativeFluents())) {
-
-                clauses.push(new VecInt(new int[]{
-                    -actionVar,
-                    -fluentVariable(i, t + 1)
-                }));
-            }
-        }}
+        }
     }
 
     /**
@@ -203,52 +184,45 @@ public class SATEncoding {
     private void encodeFrameAxioms(int sizePlan, Vec<IVecInt> clauses) {
         int nbFluents = problem.getFluents().size();
 
-    for (int t = 0; t < sizePlan; t++) {
+    for (int currentStep = 0; currentStep < sizePlan; currentStep++) {
 
         for (int f = 0; f < nbFluents; f++) {
 
-            // Cas 1 : le fluent devient vrai
+            // Cas où le fluent devient vrai
             VecInt positiveClause = new VecInt();
 
-            positiveClause.push(fluentVariable(f, t));
-            positiveClause.push(-fluentVariable(f, t + 1));
+            positiveClause.push(fluentVariable(f, currentStep));
+            positiveClause.push(-fluentVariable(f, currentStep + 1));
 
             // Chercher les actions qui ajoutent ce fluent
             for (int a = 0; a < problem.getActions().size(); a++) {
-
                 Action action = problem.getActions().get(a);
-
                 List<Integer> effects = Helpers.getFluentIndices(
                     action.getUnconditionalEffect().getPositiveFluents()
                 );
-
                 if (effects.contains(f)) {
-                    positiveClause.push(actionVariable(a, t, sizePlan));
+                    positiveClause.push(actionVariable(a, currentStep, sizePlan));
                 }
             }
 
             clauses.push(positiveClause);
 
-            // Cas 2 : le fluent devient faux
+            // Cas où le fluent devient faux
             VecInt negativeClause = new VecInt();
-
-            negativeClause.push(-fluentVariable(f, t));
-            negativeClause.push(fluentVariable(f, t + 1));
+            negativeClause.push(-fluentVariable(f, currentStep));
+            negativeClause.push(fluentVariable(f, currentStep + 1));
 
             // Chercher les actions qui suppriment ce fluent
             for (int a = 0; a < problem.getActions().size(); a++) {
-
                 Action action = problem.getActions().get(a);
-
                 List<Integer> effects = Helpers.getFluentIndices(
                     action.getUnconditionalEffect().getNegativeFluents()
                 );
 
                 if (effects.contains(f)) {
-                    negativeClause.push(actionVariable(a, t, sizePlan));
+                    negativeClause.push(actionVariable(a, currentStep, sizePlan));
                 }
             }
-
             clauses.push(negativeClause);
         }
     }   
@@ -262,30 +236,25 @@ public class SATEncoding {
      * @param clauses  the formula to which the clauses are added.
      */
     private void encodeActionMutex(int sizePlan, Vec<IVecInt> clauses) {
-          List<Action> actions = problem.getActions();
-
-        for (int t = 0; t < sizePlan; t++) {
-
+        List<Action> actions = problem.getActions();
+        for (int currentStep = 0; currentStep < sizePlan; currentStep++) {
             // Au moins une action doit être exécutée à l'instant t
             VecInt atLeastOne = new VecInt();
-
-            for (int a = 0; a < actions.size(); a++) {
-                atLeastOne.push(actionVariable(a, t, sizePlan));
+            for (int currentAction = 0; currentAction < actions.size(); currentAction++) {
+                atLeastOne.push(actionVariable(currentAction, currentStep, sizePlan));
             }
 
             clauses.push(atLeastOne);
-
             // Au plus une action doit être exécutée à l'instant t
             for (int a1 = 0; a1 < actions.size(); a1++) {
                 for (int a2 = a1 + 1; a2 < actions.size(); a2++) {
-
                     clauses.push(new VecInt(new int[]{
-                        -actionVariable(a1, t, sizePlan),
-                        -actionVariable(a2, t, sizePlan)
+                        -actionVariable(a1, currentStep, sizePlan),
+                        -actionVariable(a2, currentStep, sizePlan)
                     }));
                 }
             }
-    }
+        }
     }
 
     /**
@@ -320,13 +289,10 @@ public class SATEncoding {
      */
     public Plan decode(int[] model, int sizePlan) {
         Plan plan = new SequentialPlan();
-
-        int nbFluents = problem.getFluents().size();
         int nbActions = problem.getActions().size();
 
         // Récupérer les variables SAT vraies
         Set<Integer> trueVariables = new HashSet<>();
-
         for (int variable : model) {
             if (variable > 0) {
                 trueVariables.add(variable);
@@ -334,25 +300,26 @@ public class SATEncoding {
         }
 
         // Parcourir chaque instant du plan
-        for (int t = 0; t < sizePlan; t++) {
-
+        for (int instant = 0; instant < sizePlan; instant++) {
             // Parcourir toutes les actions
-            for (int a = 0; a < nbActions; a++) {
-
-                int variable = actionVariable(a, t, sizePlan);
-
+            for (int currentAction = 0; currentAction < nbActions; currentAction++) {
+                int variable = actionVariable(currentAction, instant, sizePlan);
                 if (trueVariables.contains(variable)) {
-                    plan.add(t, problem.getActions().get(a));
+                    plan.add(instant, problem.getActions().get(currentAction));
                 }
             }
         }
         return plan;
     }
 
+    /**
+     * Returns the SAT variable associated with a fluent at a given time step.
+     */
     private int fluentVariable(int fluentIndex, int time) {
-    int nbFluents = problem.getFluents().size();
-    return time * nbFluents + fluentIndex + 1;
-}
+        int nbFluents = problem.getFluents().size();
+        int result = time * nbFluents + fluentIndex + 1;
+        return result;
+    }
 
     /**
      * Returns the SAT variable associated with an action at a given time step.
@@ -360,18 +327,9 @@ public class SATEncoding {
     private int actionVariable(int action, int time, int sizePlan) {
         int nbFluents = problem.getFluents().size();
         int nbActions = problem.getActions().size();
-
-        return (sizePlan + 1) * nbFluents
+        int result = (sizePlan + 1) * nbFluents
             + time * nbActions
             + action + 1;
+        return result;
     }
-
-    private boolean intersects(List<Integer> list1, List<Integer> list2) {
-    for (int value : list1) {
-        if (list2.contains(value)) {
-            return true;
-        }
-    }
-    return false;
-}
 }
